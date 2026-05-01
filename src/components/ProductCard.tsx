@@ -3,7 +3,17 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ShoppingBag, Headphones, Watch, Speaker, Laptop, Wallet, Sun, Shirt, Coffee, Lamp, Flower2, Dumbbell, Droplets, Sparkles, Paintbrush } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  ShoppingBag, Headphones, Watch, Speaker, Laptop, Wallet, Sun,
+  Shirt, Coffee, Lamp, Flower2, Dumbbell, Droplets, Sparkles,
+  Paintbrush, MoreVertical, Pencil, Trash2,
+} from 'lucide-react';
 import { Star } from 'lucide-react';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
@@ -56,10 +66,18 @@ interface Product {
 interface ProductCardProps {
   product: Product;
   onRecommend?: (product: Product) => void;
+  onEdit?: (product: Product) => void;
+  onDelete?: (product: Product) => void;
   compact?: boolean;
 }
 
-export function ProductCard({ product, onRecommend, compact = false }: ProductCardProps) {
+export function ProductCard({
+  product,
+  onRecommend,
+  onEdit,
+  onDelete,
+  compact = false,
+}: ProductCardProps) {
   const icon = PRODUCT_ICONS[product.name] || <ShoppingBag className="h-8 w-8" />;
   const colorClass = CATEGORY_COLORS[product.category] || 'bg-gray-50 text-gray-600';
 
@@ -96,6 +114,32 @@ export function ProductCard({ product, onRecommend, compact = false }: ProductCa
                 </div>
               </div>
             </div>
+            {(onEdit || onDelete) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {onEdit && (
+                    <DropdownMenuItem onClick={() => onEdit(product)}>
+                      <Pencil className="h-4 w-4 mr-2" />
+                      Edit
+                    </DropdownMenuItem>
+                  )}
+                  {onDelete && (
+                    <DropdownMenuItem
+                      className="text-destructive focus:text-destructive"
+                      onClick={() => onDelete(product)}
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -103,8 +147,42 @@ export function ProductCard({ product, onRecommend, compact = false }: ProductCa
   }
 
   return (
-    <Card className="overflow-hidden border-0 shadow-sm hover:shadow-lg transition-all duration-300 group">
+    <Card className="overflow-hidden border-0 shadow-sm hover:shadow-lg transition-all duration-300 group relative">
       <CardContent className="p-0">
+        {/* Actions menu */}
+        {(onEdit || onDelete) && (
+          <div className="absolute top-2 left-2 z-10">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  className="h-7 w-7 bg-white/80 backdrop-blur-sm shadow-sm hover:bg-white opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {onEdit && (
+                  <DropdownMenuItem onClick={() => onEdit(product)}>
+                    <Pencil className="h-4 w-4 mr-2" />
+                    Edit Product
+                  </DropdownMenuItem>
+                )}
+                {onDelete && (
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onClick={() => onDelete(product)}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete Product
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
+
         <div className={`relative h-40 flex items-center justify-center ${colorClass} bg-gradient-to-br`}>
           {product.featured && (
             <Badge className="absolute top-2 right-2 bg-primary text-primary-foreground text-xs">
