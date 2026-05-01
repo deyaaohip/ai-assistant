@@ -6,9 +6,10 @@ import { Button } from '@/components/ui/button';
 import { ChatInterface } from '@/components/ChatInterface';
 import { Dashboard } from '@/components/Dashboard';
 import { ProductCatalog } from '@/components/ProductCatalog';
-import { Bot, LayoutDashboard, ShoppingBag, Database } from 'lucide-react';
+import { WhatsAppChannel } from '@/components/WhatsAppChannel';
+import { Bot, LayoutDashboard, ShoppingBag, Database, Smartphone } from 'lucide-react';
 
-type ViewType = 'chat' | 'dashboard' | 'products';
+type ViewType = 'chat' | 'dashboard' | 'products' | 'whatsapp';
 
 export default function Home() {
   const [activeView, setActiveView] = useState<ViewType>('chat');
@@ -66,6 +67,10 @@ export default function Home() {
                   <Bot className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Chat</span>
                 </TabsTrigger>
+                <TabsTrigger value="whatsapp" className="text-xs gap-1.5 px-3">
+                  <Smartphone className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">WhatsApp</span>
+                </TabsTrigger>
                 <TabsTrigger value="dashboard" className="text-xs gap-1.5 px-3">
                   <LayoutDashboard className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Dashboard</span>
@@ -95,6 +100,7 @@ export default function Home() {
       {/* Main Content */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-4">
         {activeView === 'chat' && <ChatInterface />}
+        {activeView === 'whatsapp' && <WhatsAppChannel />}
         {activeView === 'dashboard' && <Dashboard />}
         {activeView === 'products' && <ProductCatalog />}
       </main>

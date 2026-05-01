@@ -25,6 +25,7 @@ model Lead {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   conversations Conversation[]
+  whatsAppMessages WhatsAppMessage[]
 }
 
 model Product {
@@ -49,5 +50,33 @@ model Conversation {
   role      String
   content   String
   metadata  String?
+  channel   String   @default("chat")
   createdAt DateTime @default(now())
+}
+
+model WhatsAppSettings {
+  id          String   @id @default(cuid())
+  phoneNumber String?
+  businessId  String?
+  apiToken    String?
+  webhookUrl  String?
+  verified    Boolean  @default(false)
+  active      Boolean  @default(false)
+  template    String   @default("Hi {{1}}! Welcome to RetailAI. How can I help you today?")
+  autoReply   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model WhatsAppMessage {
+  id            String   @id @default(cuid())
+  messageId     String?
+  waPhone       String
+  waName        String?
+  direction     String   // incoming, outgoing
+  content       String
+  status        String   @default("sent") // sent, delivered, read, failed
+  leadId        String?
+  lead          Lead?    @relation(fields: [leadId], references: [id])
+  createdAt     DateTime @default(now())
 }
