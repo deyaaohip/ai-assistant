@@ -2,7 +2,6 @@
 
 import { cn } from '@/lib/utils';
 import { Bot, User } from 'lucide-react';
-import { ProductCard } from './ProductCard';
 
 export interface ChatMessage {
   id: string;
@@ -22,56 +21,91 @@ export interface ChatMessage {
   }>;
 }
 
-interface MessageBubbleProps {
-  message: ChatMessage;
-  onProductRecommend?: (product: ChatMessage['products'][number]) => void;
-}
+const CATEGORY_COLORS: Record<string, string> = {
+  'Electronics': 'bg-blue-50 text-blue-600 border-blue-100',
+  'Fashion': 'bg-amber-50 text-amber-600 border-amber-100',
+  'Home & Kitchen': 'bg-orange-50 text-orange-600 border-orange-100',
+  'Sports': 'bg-green-50 text-green-600 border-green-100',
+  'Beauty': 'bg-pink-50 text-pink-600 border-pink-100',
+};
 
-export function MessageBubble({ message, onProductRecommend }: MessageBubbleProps) {
-  const isUser = message.role === 'user';
+const CATEGORY_ICONS: Record<string, string> = {
+  'Electronics': '🎧',
+  'Fashion': '👜',
+  'Home & Kitchen': '☕',
+  'Sports': '🏋️',
+  'Beauty': '✨',
+};
+
+function MiniProductCard({ product }: { product: ChatMessage['products'][number] }) {
+  const colorClass = CATEGORY_COLORS[product.category] || 'bg-gray-50 text-gray-600 border-gray-100';
+  const emoji = CATEGORY_ICONS[product.category] || '🛍️';
 
   return (
-    <div className={cn('flex gap-3 animate-fade-in-up', isUser ? 'flex-row-reverse' : 'flex-row')}>
+    <div className={cn('rounded-lg border p-2.5 flex gap-2.5 items-center', colorClass)}>
+      <div className="w-9 h-9 rounded-md bg-white/60 flex items-center justify-center text-lg flex-shrink-0">
+        {emoji}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold truncate leading-tight">{product.name}</p>
+        <p className="text-[10px] opacity-70 truncate">{product.category}</p>
+        <p className="text-xs font-bold mt-0.5">${product.price.toFixed(2)}</p>
+      </div>
+      {!product.inStock && (
+        <span className="text-[9px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded font-medium flex-shrink-0">
+          Out
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function MessageBubble({ message }: { message: ChatMessage }) {
+  const isUser = message.role === 'user';
+
+  const timeStr = message.timestamp
+    ? new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '';
+
+  return (
+    <div className={cn('flex gap-2.5 sm:gap-3 animate-fade-in-up', isUser ? 'flex-row-reverse' : 'flex-row')}>
       {/* Avatar */}
       <div
         className={cn(
-          'w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0',
+          'w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5',
           isUser ? 'bg-secondary' : 'bg-primary text-primary-foreground'
         )}
       >
-        {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+        {isUser ? <User className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <Bot className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
       </div>
 
       {/* Message Content */}
-      <div className={cn('max-w-[80%] space-y-2', isUser ? 'items-end' : 'items-start')}>
+      <div className={cn('max-w-[85%] sm:max-w-[75%] space-y-1.5', isUser ? 'items-end' : 'items-start')}>
+        {/* Bubble */}
         <div
           className={cn(
-            'rounded-2xl px-4 py-3 text-sm leading-relaxed',
+            'rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm leading-relaxed',
             isUser
               ? 'bg-primary text-primary-foreground rounded-br-md'
               : 'bg-card border shadow-sm rounded-bl-md'
           )}
         >
-          <div className="whitespace-pre-wrap">{message.content}</div>
+          <div className="whitespace-pre-wrap break-words">{message.content}</div>
         </div>
 
         {/* Product recommendations */}
         {message.products && message.products.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-sm">
+          <div className="space-y-2 w-full max-w-xs sm:max-w-sm">
             {message.products.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                compact
-              />
+              <MiniProductCard key={product.id} product={product} />
             ))}
           </div>
         )}
 
         {/* Timestamp */}
-        {message.timestamp && (
+        {timeStr && (
           <p className="text-[10px] text-muted-foreground px-1">
-            {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {timeStr}
           </p>
         )}
       </div>

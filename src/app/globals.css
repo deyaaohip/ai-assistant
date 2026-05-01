@@ -123,7 +123,7 @@
 
 /* Custom scrollbar */
 .custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
@@ -134,6 +134,27 @@
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: oklch(0.6 0.03 155);
+}
+
+/* Hide scrollbar on touch devices for cleaner mobile feel */
+@media (hover: none) and (pointer: coarse) {
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 3px;
+  }
+}
+
+/* Smooth scroll behavior */
+.custom-scrollbar {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Chat input focus on mobile - prevent zoom */
+@media (max-width: 640px) {
+  input[type="text"]:focus,
+  textarea:focus {
+    font-size: 16px;
+  }
 }
 
 /* Chat animations */
