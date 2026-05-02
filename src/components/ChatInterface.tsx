@@ -4,26 +4,61 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { MessageBubble, type ChatMessage } from './MessageBubble';
 import { LeadSidebar, type LeadInfo } from './LeadSidebar';
-import { Send, Plus, Bot, Sparkles, ShoppingBag, MessageSquare, Clock, PanelRightOpen, PanelRightClose } from 'lucide-react';
+import { Send, Plus, Bot, Sparkles, ShoppingBag, MessageSquare, Clock, PanelRightOpen, PanelRightClose, Languages } from 'lucide-react';
 
-const QUICK_SUGGESTIONS = [
-  { icon: <ShoppingBag className="h-3.5 w-3.5" />, text: 'Show me popular products' },
-  { icon: <Sparkles className="h-3.5 w-3.5" />, text: 'I need gift recommendations' },
-  { icon: <Clock className="h-3.5 w-3.5" />, text: 'What are the best deals?' },
-  { icon: <MessageSquare className="h-3.5 w-3.5" />, text: 'Help me set up my home office' },
-];
+type Language = 'en' | 'ar' | 'both';
+
+const WELCOME_MESSAGES: Record<Language, string> = {
+  en: "Hi there! 👋 Welcome to RetailAI. I'm Alex, your personal shopping assistant.\n\nI can help you find the perfect products, answer questions, and give personalized recommendations. What brings you in today?",
+  ar: "مرحباً! 👋 أهلاً بك في RetailAI. أنا أليكس، مساعد التسوق الخاص بك.\n\nيمكنني مساعدتك في إيجاد المنتجات المثالية، والإجابة على أسئلتك، وتقديم توصيات مخصصة. كيف يمكنني مساعدتك اليوم؟",
+  both: "Hi there! 👋 مرحباً! Welcome to RetailAI / أهلاً بك في RetailAI\n\nI'm Alex, your bilingual shopping assistant. أنا أليكس، مساعد التسوق ثنائي اللغة.\n\nYou can speak to me in English أو بالعربية — I'll respond in your preferred language! كيف يمكنني مساعدتك اليوم?",
+};
+
+const QUICK_SUGGESTIONS: Record<Language, Array<{ icon: React.ReactNode; text: string }>> = {
+  en: [
+    { icon: <ShoppingBag className="h-3.5 w-3.5" />, text: 'Show me popular products' },
+    { icon: <Sparkles className="h-3.5 w-3.5" />, text: 'I need gift recommendations' },
+    { icon: <Clock className="h-3.5 w-3.5" />, text: 'What are the best deals?' },
+    { icon: <MessageSquare className="h-3.5 w-3.5" />, text: 'Help me set up my home office' },
+  ],
+  ar: [
+    { icon: <ShoppingBag className="h-3.5 w-3.5" />, text: 'أعرض لي المنتجات الشائعة' },
+    { icon: <Sparkles className="h-3.5 w-3.5" />, text: 'أحتاج توصيات هدايا' },
+    { icon: <Clock className="h-3.5 w-3.5" />, text: 'ما أفضل العروض؟' },
+    { icon: <MessageSquare className="h-3.5 w-3.5" />, text: 'أريد تجهيز مكتبي' },
+  ],
+  both: [
+    { icon: <ShoppingBag className="h-3.5 w-3.5" />, text: 'Show me popular products / أعرض المنتجات' },
+    { icon: <Sparkles className="h-3.5 w-3.5" />, text: 'I need gift recommendations / توصيات هدايا' },
+    { icon: <Clock className="h-3.5 w-3.5" />, text: 'Best deals / أفضل العروض' },
+    { icon: <MessageSquare className="h-3.5 w-3.5" />, text: 'Help me set up my office / ساعدني بمكتبي' },
+  ],
+};
+
+const PLACEHOLDERS: Record<Language, string> = {
+  en: 'Type your message...',
+  ar: 'اكتب رسالتك...',
+  both: 'Type your message / اكتب رسالتك...',
+};
+
+const SUGGESTION_LABELS: Record<Language, string> = {
+  en: 'Quick suggestions:',
+  ar: 'اقتراحات سريعة:',
+  both: 'Quick suggestions / اقتراحات سريعة:',
+};
 
 export function ChatInterface() {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content: "Hi there! 👋 Welcome to RetailAI. I'm Alex, your personal shopping assistant.\n\nI can help you find the perfect products, answer questions, and give personalized recommendations. What brings you in today?",
-      timestamp: new Date(),
-    },
-  ]);
+  const [language, setLanguage] = useState<Language>('both');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [leadId, setLeadId] = useState<string | undefined>();
@@ -43,7 +78,18 @@ export function ChatInterface() {
   }, []);
 
   useEffect(() => {
-    // Small delay to allow DOM update before scrolling
+    // Set initial welcome message
+    setMessages([
+      {
+        id: 'welcome',
+        role: 'assistant',
+        content: WELCOME_MESSAGES[language],
+        timestamp: new Date(),
+      },
+    ]);
+  }, []);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       scrollToBottom();
     }, 50);
@@ -74,6 +120,7 @@ export function ChatInterface() {
             content: m.content,
           })),
           leadId,
+          language,
         }),
       });
 
@@ -93,26 +140,26 @@ export function ChatInterface() {
         if (data.leadId) setLeadId(data.leadId);
         if (data.lead) setLeadInfo(data.lead);
       } else {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `error-${Date.now()}`,
-            role: 'assistant',
-            content: 'Sorry, I encountered an error. Please try again.',
-            timestamp: new Date(),
-          },
-        ]);
-      }
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
+        const errorMsg = language === 'ar'
+          ? 'عذراً، حدث خطأ. يرجى المحاولة مرة أخرى.'
+          : 'Sorry, I encountered an error. Please try again.';
+        setMessages((prev) => [...prev, {
           id: `error-${Date.now()}`,
           role: 'assistant',
-          content: 'Connection issue. Please check your network and try again.',
+          content: errorMsg,
           timestamp: new Date(),
-        },
-      ]);
+        }]);
+      }
+    } catch {
+      const errorMsg = language === 'ar'
+        ? 'مشكلة في الاتصال. يرجى التحقق من الشبكة والمحاولة مرة أخرى.'
+        : 'Connection issue. Please check your network and try again.';
+      setMessages((prev) => [...prev, {
+        id: `error-${Date.now()}`,
+        role: 'assistant',
+        content: errorMsg,
+        timestamp: new Date(),
+      }]);
     } finally {
       setIsLoading(false);
       inputRef.current?.focus();
@@ -124,13 +171,32 @@ export function ChatInterface() {
       {
         id: 'welcome',
         role: 'assistant',
-        content: "Hi there! 👋 Welcome to RetailAI. I'm Alex, your personal shopping assistant.\n\nI can help you find the perfect products, answer questions, and give personalized recommendations. What brings you in today?",
+        content: WELCOME_MESSAGES[language],
         timestamp: new Date(),
       },
     ]);
     setLeadId(undefined);
     setLeadInfo(null);
     setInput('');
+    scrollToBottom();
+  };
+
+  const handleLanguageChange = (lang: string) => {
+    const newLang = lang as Language;
+    setLanguage(newLang);
+    // Reset conversation with new language welcome
+    setMessages([
+      {
+        id: 'welcome',
+        role: 'assistant',
+        content: WELCOME_MESSAGES[newLang],
+        timestamp: new Date(),
+      },
+    ]);
+    setLeadId(undefined);
+    setLeadInfo(null);
+    setInput('');
+    setTimeout(scrollToBottom, 100);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -139,6 +205,11 @@ export function ChatInterface() {
       sendMessage(input);
     }
   };
+
+  const suggestions = QUICK_SUGGESTIONS[language];
+  const placeholder = PLACEHOLDERS[language];
+  const suggestionLabel = SUGGESTION_LABELS[language];
+  const isArabicOnly = language === 'ar';
 
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)] lg:h-[calc(100vh-8rem)]">
@@ -152,14 +223,37 @@ export function ChatInterface() {
                 <Bot className="h-4.5 w-4.5" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold leading-tight">Alex - Sales Assistant</h2>
+                <h2 className="text-sm font-semibold leading-tight">
+                  {isArabicOnly ? 'أليكس - مساعد المبيعات' : 'Alex - Sales Assistant'}
+                </h2>
                 <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-                  Online
+                  {isArabicOnly ? 'متصل' : 'Online'}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-1.5">
+              {/* Language Selector */}
+              <div className="flex items-center gap-1">
+                <Languages className="h-3.5 w-3.5 text-muted-foreground hidden sm:block" />
+                <Select value={language} onValueChange={handleLanguageChange}>
+                  <SelectTrigger className="h-8 w-auto min-w-[90px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="en">
+                      <span>English</span>
+                    </SelectItem>
+                    <SelectItem value="ar">
+                      <span>العربية</span>
+                    </SelectItem>
+                    <SelectItem value="both">
+                      <span>EN + AR</span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
               <Button
                 variant="ghost"
                 size="icon"
@@ -175,7 +269,9 @@ export function ChatInterface() {
                 className="text-xs h-8"
               >
                 <Plus className="h-3.5 w-3.5 mr-1" />
-                <span className="hidden sm:inline">New Chat</span>
+                <span className="hidden sm:inline">
+                  {isArabicOnly ? 'محادثة جديدة' : 'New Chat'}
+                </span>
               </Button>
             </div>
           </div>
@@ -213,9 +309,9 @@ export function ChatInterface() {
             {/* Quick Suggestions */}
             {messages.length <= 1 && !isLoading && (
               <div className="px-3 sm:px-4 pb-2 flex-shrink-0">
-                <p className="text-xs text-muted-foreground mb-2">Quick suggestions:</p>
+                <p className="text-xs text-muted-foreground mb-2">{suggestionLabel}</p>
                 <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar -mx-1 px-1">
-                  {QUICK_SUGGESTIONS.map((suggestion, i) => (
+                  {suggestions.map((suggestion, i) => (
                     <Button
                       key={i}
                       variant="outline"
@@ -239,9 +335,10 @@ export function ChatInterface() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Type your message..."
+                  placeholder={placeholder}
                   disabled={isLoading}
                   className="flex-1 h-10"
+                  dir={isArabicOnly ? 'rtl' : 'ltr'}
                 />
                 <Button
                   onClick={() => sendMessage(input)}
@@ -257,7 +354,6 @@ export function ChatInterface() {
         </div>
 
         {/* Lead Sidebar - Desktop: always visible, Mobile: slide-in overlay */}
-        {/* Desktop sidebar */}
         <div className="hidden lg:block w-72 flex-shrink-0 overflow-y-auto">
           <LeadSidebar lead={leadInfo} />
         </div>
@@ -272,7 +368,9 @@ export function ChatInterface() {
             <div className="fixed right-0 top-14 bottom-0 w-80 max-w-[85vw] bg-background z-50 lg:hidden overflow-y-auto border-l shadow-xl">
               <div className="p-3">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-semibold">Lead Profile</span>
+                  <span className="text-sm font-semibold">
+                    {isArabicOnly ? 'ملف العميل' : 'Lead Profile'}
+                  </span>
                   <Button
                     variant="ghost"
                     size="icon"

@@ -37,6 +37,17 @@ const CATEGORY_ICONS: Record<string, string> = {
   'Beauty': '✨',
 };
 
+// Detect if text is primarily Arabic
+function isArabicText(text: string): boolean {
+  const arabicRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+  const arabicMatches = text.match(new RegExp(arabicRegex.source, 'g')) || [];
+  // If more than 30% of non-whitespace characters are Arabic, treat as Arabic
+  const cleanText = text.replace(/\s/g, '');
+  if (cleanText.length === 0) return false;
+  const arabicChars = arabicMatches.join('').length;
+  return arabicChars / cleanText.length > 0.3;
+}
+
 function MiniProductCard({ product }: { product: ChatMessage['products'][number] }) {
   const colorClass = CATEGORY_COLORS[product.category] || 'bg-gray-50 text-gray-600 border-gray-100';
   const emoji = CATEGORY_ICONS[product.category] || '🛍️';
@@ -62,13 +73,20 @@ function MiniProductCard({ product }: { product: ChatMessage['products'][number]
 
 export function MessageBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === 'user';
+  const hasArabic = isArabicText(message.content);
 
   const timeStr = message.timestamp
     ? new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : '';
 
   return (
-    <div className={cn('flex gap-2.5 sm:gap-3 animate-fade-in-up', isUser ? 'flex-row-reverse' : 'flex-row')}>
+    <div
+      className={cn(
+        'flex gap-2.5 sm:gap-3 animate-fade-in-up',
+        isUser ? 'flex-row-reverse' : 'flex-row',
+        hasArabic && 'direction-rtl'
+      )}
+    >
       {/* Avatar */}
       <div
         className={cn(
@@ -89,13 +107,15 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
               ? 'bg-primary text-primary-foreground rounded-br-md'
               : 'bg-card border shadow-sm rounded-bl-md'
           )}
+          dir={hasArabic ? 'rtl' : 'ltr'}
+          style={{ textAlign: hasArabic ? 'right' : 'left' }}
         >
           <div className="whitespace-pre-wrap break-words">{message.content}</div>
         </div>
 
         {/* Product recommendations */}
         {message.products && message.products.length > 0 && (
-          <div className="space-y-2 w-full max-w-xs sm:max-w-sm">
+          <div className="space-y-2 w-full max-w-xs sm:max-w-sm" dir="ltr">
             {message.products.map((product) => (
               <MiniProductCard key={product.id} product={product} />
             ))}

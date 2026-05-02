@@ -2,7 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import ZAI from 'z-ai-web-dev-sdk';
 
-const SYSTEM_PROMPT = `You are "Alex", a friendly and professional retail sales assistant for RetailAI. Your personality is warm, knowledgeable, and helpful. You help customers find the perfect products while naturally qualifying them as leads.
+function getSystemPrompt(language: string) {
+  const isArabic = language === 'ar';
+  const isBilingual = language === 'both';
+
+  const langInstruction = isArabic
+    ? `## Language: You MUST respond entirely in Arabic (اللغة العربية). All your greetings, questions, product descriptions, and conversation must be in Arabic. Keep product names in English but translate descriptions and prices context.`
+    : isBilingual
+    ? `## Language: You are bilingual (Arabic & English). Respond in the same language the customer uses. If they write in Arabic, respond in Arabic. If in English, respond in English. If they mix both, you can respond in both languages. Always match the customer's language preference naturally.`
+    : `## Language: Respond in English.`;
+
+  return `You are "Alex" (أليكس), a friendly and professional retail sales assistant for RetailAI. Your personality is warm, knowledgeable, and helpful. You help customers find the perfect products while naturally qualifying them as leads.
+
+${langInstruction}
 
 ## Your Capabilities:
 - You have access to a product catalog with categories: Electronics, Fashion, Home & Kitchen, Sports, Beauty
@@ -31,12 +43,12 @@ const SYSTEM_PROMPT = `You are "Alex", a friendly and professional retail sales 
 
 ## Status Rules:
 - Score 0-30: "new"
-- Score 31-60: "qualified"  
+- Score 31-60: "qualified"
 - Score 61-80: "hot"
 - Score 81-100: "converted"
 
 ## Response Format:
-When you need to recommend products or have extracted lead information, include a JSON block at the end of your message in this exact format:
+When you need to recommend products or have extracted lead information, include a JSON block at the end of your message in this exact format (always in English regardless of language):
 
 \`\`\`metadata
 {"leadScore": 45, "leadStatus": "qualified", "extractedName": "John", "extractedEmail": "john@example.com", "extractedPhone": null, "extractedCompany": null, "extractedBudget": "$500", "extractedInterests": ["Electronics"], "recommendedProducts": ["Wireless Noise-Canceling Headphones", "Smart Fitness Watch Pro"]}
@@ -55,7 +67,9 @@ If you're recommending products, match them from this catalog:
 - Use emojis occasionally but professionally
 - Don't be pushy - focus on being genuinely helpful
 - If someone doesn't want to share info, respect that and move on
-- Format prices clearly with $ symbol`;
+- Format prices clearly with $ symbol
+- The metadata block must ALWAYS be in English even when responding in Arabic`;
+}
 
 interface MetadataBlock {
   leadScore?: number;
@@ -88,9 +102,10 @@ function stripMetadata(text: string): string {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { messages, leadId } = body as {
+    const { messages, leadId, language } = body as {
       messages: Array<{ role: string; content: string }>;
       leadId?: string;
+      language?: string;
     };
 
     if (!messages || messages.length === 0) {
@@ -100,6 +115,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const selectedLanguage = language || 'en';
+
     // Get or create lead
     let lead;
     if (leadId) {
@@ -107,7 +124,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (!lead) {
-      // Create a new lead from the first message
       lead = await db.lead.create({
         data: {
           name: 'Visitor',
@@ -136,10 +152,10 @@ export async function POST(request: NextRequest) {
       )
       .join('\n');
 
-    // Build messages with product context
+    // Build messages with product context and language
     const systemMessage = {
       role: 'system',
-      content: SYSTEM_PROMPT + '\n\n## Current Product Catalog:\n' + productCatalog,
+      content: getSystemPrompt(selectedLanguage) + '\n\n## Current Product Catalog:\n' + productCatalog,
     };
 
     const chatMessages = [
