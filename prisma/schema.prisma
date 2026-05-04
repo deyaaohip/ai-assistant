@@ -6,24 +6,25 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Lead {
-  id            String         @id @default(cuid())
+  id            String             @id @default(cuid())
   name          String
   email         String?
   phone         String?
   company       String?
   budget        String?
   interests     String?
-  score         Int            @default(0)
-  status        String         @default("new")
-  source        String         @default("chat")
+  score         Int                @default(0)
+  status        String             @default("new")
+  source        String             @default("chat")
   notes         String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
   conversations Conversation[]
   whatsAppMessages WhatsAppMessage[]
 }
@@ -46,12 +47,14 @@ model Product {
 model Conversation {
   id        String   @id @default(cuid())
   leadId    String
-  lead      Lead     @relation(fields: [leadId], references: [id])
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
   role      String
   content   String
-  metadata  String?
+  metadata  String?  @db.Text
   channel   String   @default("chat")
   createdAt DateTime @default(now())
+
+  @@index([leadId])
 }
 
 model WhatsAppSettings {
@@ -69,14 +72,17 @@ model WhatsAppSettings {
 }
 
 model WhatsAppMessage {
-  id            String   @id @default(cuid())
-  messageId     String?
-  waPhone       String
-  waName        String?
-  direction     String   // incoming, outgoing
-  content       String
-  status        String   @default("sent") // sent, delivered, read, failed
-  leadId        String?
-  lead          Lead?    @relation(fields: [leadId], references: [id])
-  createdAt     DateTime @default(now())
+  id        String   @id @default(cuid())
+  messageId String?
+  waPhone   String
+  waName    String?
+  direction String   // incoming, outgoing
+  content   String   @db.Text
+  status    String   @default("sent") // sent, delivered, read, failed
+  leadId    String?
+  lead      Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+  @@index([waPhone])
 }
