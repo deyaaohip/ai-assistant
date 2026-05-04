@@ -1,6 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { supabase } from '@/lib/supabase';
 import ZAI from 'z-ai-web-dev-sdk';
+
+function mapLead(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    company: row.company,
+    budget: row.budget,
+    interests: row.interests,
+    score: row.score,
+    status: row.status,
+    source: row.source,
+    notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapProduct(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    price: row.price,
+    category: row.category,
+    imageUrl: row.image_url,
+    tags: row.tags,
+    rating: row.rating,
+    inStock: row.in_stock,
+    featured: row.featured,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 function getSystemPrompt(language: string) {
   const isArabic = language === 'ar';
@@ -118,37 +153,52 @@ export async function POST(request: NextRequest) {
     const selectedLanguage = language || 'en';
 
     // Get or create lead
-    let lead;
+    let leadRow: Record<string, unknown> | null = null;
     if (leadId) {
-      lead = await db.lead.findUnique({ where: { id: leadId } });
+      const { data } = await supabase
+        .from('leads')
+        .select('*')
+        .eq('id', leadId)
+        .single();
+      leadRow = data;
     }
 
-    if (!lead) {
-      lead = await db.lead.create({
-        data: {
+    if (!leadRow) {
+      const { data, error } = await supabase
+        .from('leads')
+        .insert({
           name: 'Visitor',
           status: 'new',
           source: 'chat',
-        },
-      });
+        })
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      leadRow = data;
     }
 
     // Save user message
     const lastUserMsg = messages[messages.length - 1];
-    await db.conversation.create({
-      data: {
-        leadId: lead.id,
+    if (!leadRow) throw new Error('Failed to create lead');
+    const { error: convError1 } = await supabase
+      .from('conversations')
+      .insert({
+        lead_id: leadRow.id,
         role: lastUserMsg.role,
         content: lastUserMsg.content,
-      },
-    });
+      });
+    if (convError1) throw new Error(convError1.message);
 
     // Fetch all products for context
-    const products = await db.product.findMany();
-    const productCatalog = products
+    const { data: products, error: prodError } = await supabase
+      .from('products')
+      .select('*');
+    if (prodError) throw new Error(prodError.message);
+
+    const productCatalog = (products || [])
       .map(
         (p) =>
-          `- ${p.name} ($${p.price}) - ${p.category} - ${p.description}${p.inStock ? ' [In Stock]' : ' [Out of Stock]'}`
+          `- ${p.name} ($${p.price}) - ${p.category} - ${p.description}${p.in_stock ? ' [In Stock]' : ' [Out of Stock]'}`
       )
       .join('\n');
 
@@ -173,7 +223,7 @@ export async function POST(request: NextRequest) {
     // Call AI
     const zai = await ZAI.create();
     const completion = await zai.chat.completions.create({
-      messages: chatMessages,
+      messages: chatMessages as any,
       temperature: 0.7,
     });
 
@@ -182,14 +232,15 @@ export async function POST(request: NextRequest) {
     const displayMessage = stripMetadata(aiResponse);
 
     // Save assistant message
-    await db.conversation.create({
-      data: {
-        leadId: lead.id,
+    const { error: convError2 } = await supabase
+      .from('conversations')
+      .insert({
+        lead_id: leadRow!.id,
         role: 'assistant',
         content: displayMessage,
         metadata: metadata ? JSON.stringify(metadata) : null,
-      },
-    });
+      });
+    if (convError2) throw new Error(convError2.message);
 
     // Update lead information based on extracted metadata
     if (metadata) {
@@ -221,22 +272,30 @@ export async function POST(request: NextRequest) {
       }
 
       if (Object.keys(updateData).length > 0) {
-        lead = await db.lead.update({
-          where: { id: lead.id },
-          data: updateData,
-        });
+        const { data: updatedLead, error: updateError } = await supabase
+          .from('leads')
+          .update(updateData)
+          .eq('id', leadRow!.id)
+          .select()
+          .single();
+        if (updateError) throw new Error(updateError.message);
+        leadRow = updatedLead;
       }
     }
 
     // Find recommended products from DB
     let recommendedProducts = null;
     if (metadata?.recommendedProducts && metadata.recommendedProducts.length > 0) {
-      recommendedProducts = await db.product.findMany({
-        where: {
-          name: { in: metadata.recommendedProducts },
-        },
-      });
+      const { data: recProds, error: recError } = await supabase
+        .from('products')
+        .select('*')
+        .in('name', metadata.recommendedProducts);
+      if (!recError && recProds) {
+        recommendedProducts = recProds.map(mapProduct);
+      }
     }
+
+    const lead = mapLead(leadRow!);
 
     return NextResponse.json({
       message: displayMessage,

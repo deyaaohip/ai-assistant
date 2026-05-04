@@ -1,5 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { supabase } from '@/lib/supabase';
+
+function mapProduct(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    price: row.price,
+    category: row.category,
+    imageUrl: row.image_url,
+    tags: row.tags,
+    rating: row.rating,
+    inStock: row.in_stock,
+    featured: row.featured,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 // GET - Get a single product
 export async function GET(
@@ -8,18 +25,20 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const product = await db.product.findUnique({
-      where: { id },
-    });
+    const { data, error } = await supabase
+      .from('products')
+      .select('*')
+      .eq('id', id)
+      .single();
 
-    if (!product) {
+    if (error || !data) {
       return NextResponse.json(
         { error: 'Product not found' },
         { status: 404 }
       );
     }
 
-    return NextResponse.json({ product });
+    return NextResponse.json({ product: mapProduct(data) });
   } catch (error) {
     console.error('Product fetch error:', error);
     return NextResponse.json(
@@ -39,29 +58,39 @@ export async function PUT(
     const body = await request.json();
     const { name, description, price, category, tags, rating, inStock, featured } = body;
 
-    const existing = await db.product.findUnique({ where: { id } });
-    if (!existing) {
+    // Check if product exists
+    const { data: existing, error: findError } = await supabase
+      .from('products')
+      .select('id')
+      .eq('id', id)
+      .single();
+    if (findError || !existing) {
       return NextResponse.json(
         { error: 'Product not found' },
         { status: 404 }
       );
     }
 
-    const product = await db.product.update({
-      where: { id },
-      data: {
-        name: name !== undefined ? name.trim() : undefined,
-        description: description !== undefined ? description.trim() : undefined,
-        price: price !== undefined ? parseFloat(price) : undefined,
-        category: category !== undefined ? category.trim() : undefined,
-        tags: tags !== undefined ? (tags ? JSON.stringify(tags) : null) : undefined,
-        rating: rating !== undefined ? parseFloat(rating) : undefined,
-        inStock: inStock !== undefined ? inStock : undefined,
-        featured: featured !== undefined ? featured : undefined,
-      },
-    });
+    const updateData: Record<string, unknown> = {};
+    if (name !== undefined) updateData.name = name.trim();
+    if (description !== undefined) updateData.description = description.trim();
+    if (price !== undefined) updateData.price = parseFloat(price);
+    if (category !== undefined) updateData.category = category.trim();
+    if (tags !== undefined) updateData.tags = tags ? JSON.stringify(tags) : null;
+    if (rating !== undefined) updateData.rating = parseFloat(rating);
+    if (inStock !== undefined) updateData.in_stock = inStock;
+    if (featured !== undefined) updateData.featured = featured;
 
-    return NextResponse.json({ product });
+    const { data, error } = await supabase
+      .from('products')
+      .update(updateData)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    return NextResponse.json({ product: mapProduct(data) });
   } catch (error) {
     console.error('Product update error:', error);
     return NextResponse.json(
@@ -78,15 +107,24 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const existing = await db.product.findUnique({ where: { id } });
-    if (!existing) {
+    const { data: existing, error: findError } = await supabase
+      .from('products')
+      .select('id')
+      .eq('id', id)
+      .single();
+    if (findError || !existing) {
       return NextResponse.json(
         { error: 'Product not found' },
         { status: 404 }
       );
     }
 
-    await db.product.delete({ where: { id } });
+    const { error } = await supabase
+      .from('products')
+      .delete()
+      .eq('id', id);
+
+    if (error) throw new Error(error.message);
 
     return NextResponse.json({ success: true, message: 'Product deleted successfully' });
   } catch (error) {

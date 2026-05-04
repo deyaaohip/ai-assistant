@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { supabase } from '@/lib/supabase';
 import ZAI from 'z-ai-web-dev-sdk';
 
 const SYSTEM_PROMPT = `You are "Alex", a friendly retail sales assistant for RetailAI. You communicate via WhatsApp with customers. Be concise (WhatsApp messages should be shorter than regular chat). Use emojis occasionally. Help customers find products and naturally qualify them as leads.
@@ -35,12 +35,21 @@ export async function GET(request: NextRequest) {
     const challenge = searchParams.get('hub.challenge');
 
     if (mode === 'subscribe' && token === 'retailai_verify_token' && challenge) {
-      // Mark webhook as verified
-      await db.whatsAppSettings.upsert({
-        where: { id: 'default' },
-        update: { verified: true },
-        create: { id: 'default', verified: true },
-      });
+      // Upsert: try update first, if no rows affected, insert
+      const { count, error: updateError } = await supabase
+        .from('whatsapp_settings')
+        .update({ verified: true })
+        .eq('id', 'default');
+
+      if (updateError) throw new Error(updateError.message);
+
+      if (!count || count === 0) {
+        const { error: insertError } = await supabase
+          .from('whatsapp_settings')
+          .insert({ id: 'default', verified: true });
+        if (insertError) throw new Error(insertError.message);
+      }
+
       return new NextResponse(challenge, {
         headers: { 'Content-Type': 'text/plain' },
       });
@@ -89,53 +98,78 @@ export async function POST(request: NextRequest) {
     }
 
     // Find or create lead by phone
-    let lead = await db.lead.findFirst({
-      where: { phone: waPhone },
-    });
+    const { data: existingLead, error: findLeadError } = await supabase
+      .from('leads')
+      .select('*')
+      .eq('phone', waPhone)
+      .limit(1)
+      .single();
 
-    if (!lead) {
-      lead = await db.lead.create({
-        data: {
+    if (findLeadError && findLeadError.code !== 'PGRST116') {
+      throw new Error(findLeadError.message);
+    }
+
+    let leadRow;
+    if (!existingLead) {
+      const { data, error: createLeadError } = await supabase
+        .from('leads')
+        .insert({
           name: waName || 'WhatsApp User',
           phone: waPhone,
           source: 'whatsapp',
           status: 'new',
-        },
-      });
+        })
+        .select()
+        .single();
+      if (createLeadError) throw new Error(createLeadError.message);
+      leadRow = data;
+    } else {
+      leadRow = existingLead;
     }
 
+    const leadId = leadRow.id;
+
     // Save incoming message
-    await db.whatsAppMessage.create({
-      data: {
-        waPhone,
-        waName: waName || null,
+    const { error: msgError1 } = await supabase
+      .from('whatsapp_messages')
+      .insert({
+        wa_phone: waPhone,
+        wa_name: waName || null,
         direction: 'incoming',
         content: messageContent,
-        leadId: lead.id,
+        lead_id: leadId,
         status: 'delivered',
-      },
-    });
+      });
+    if (msgError1) throw new Error(msgError1.message);
 
     // Save to conversation history
-    await db.conversation.create({
-      data: {
-        leadId: lead.id,
+    const { error: convError1 } = await supabase
+      .from('conversations')
+      .insert({
+        lead_id: leadId,
         role: 'user',
         content: messageContent,
         channel: 'whatsapp',
-      },
-    });
+      });
+    if (convError1) throw new Error(convError1.message);
 
     // Fetch recent conversation history for context
-    const recentConversations = await db.conversation.findMany({
-      where: { leadId: lead.id, channel: 'whatsapp' },
-      orderBy: { createdAt: 'asc' },
-      take: 20,
-    });
+    const { data: recentConversations, error: recentError } = await supabase
+      .from('conversations')
+      .select('*')
+      .eq('lead_id', leadId)
+      .eq('channel', 'whatsapp')
+      .order('created_at', { ascending: true })
+      .limit(20);
+    if (recentError) throw new Error(recentError.message);
 
     // Fetch products for context
-    const products = await db.product.findMany();
-    const productCatalog = products
+    const { data: products, error: prodError } = await supabase
+      .from('products')
+      .select('*');
+    if (prodError) throw new Error(prodError.message);
+
+    const productCatalog = (products || [])
       .map((p) => `- ${p.name} ($${p.price}) - ${p.category}`)
       .join('\n');
 
@@ -145,7 +179,7 @@ export async function POST(request: NextRequest) {
         role: 'system' as const,
         content: SYSTEM_PROMPT + '\n\n## Catalog:\n' + productCatalog,
       },
-      ...recentConversations.slice(0, -1).map((c) => ({
+      ...(recentConversations || []).slice(0, -1).map((c) => ({
         role: (c.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
         content: c.content,
       })),
@@ -164,27 +198,29 @@ export async function POST(request: NextRequest) {
     const displayMessage = stripMetadata(aiResponse);
 
     // Save outgoing message
-    await db.whatsAppMessage.create({
-      data: {
-        waPhone,
-        waName: waName || null,
+    const { error: msgError2 } = await supabase
+      .from('whatsapp_messages')
+      .insert({
+        wa_phone: waPhone,
+        wa_name: waName || null,
         direction: 'outgoing',
         content: displayMessage,
-        leadId: lead.id,
+        lead_id: leadId,
         status: 'sent',
-      },
-    });
+      });
+    if (msgError2) throw new Error(msgError2.message);
 
     // Save to conversation
-    await db.conversation.create({
-      data: {
-        leadId: lead.id,
+    const { error: convError2 } = await supabase
+      .from('conversations')
+      .insert({
+        lead_id: leadId,
         role: 'assistant',
         content: displayMessage,
         channel: 'whatsapp',
         metadata: metadata ? JSON.stringify(metadata) : null,
-      },
-    });
+      });
+    if (convError2) throw new Error(convError2.message);
 
     // Update lead info from metadata
     if (metadata) {
@@ -205,14 +241,18 @@ export async function POST(request: NextRequest) {
       if (metadata.leadStatus) updateData.status = metadata.leadStatus;
 
       if (Object.keys(updateData).length > 0) {
-        await db.lead.update({ where: { id: lead.id }, data: updateData });
+        const { error: updateError } = await supabase
+          .from('leads')
+          .update(updateData)
+          .eq('id', leadId);
+        if (updateError) throw new Error(updateError.message);
       }
     }
 
     return NextResponse.json({
       success: true,
       reply: displayMessage,
-      leadId: lead.id,
+      leadId,
     });
   } catch (error) {
     console.error('WhatsApp webhook error:', error);

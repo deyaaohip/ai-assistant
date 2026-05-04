@@ -1,44 +1,63 @@
 # RetailAI Sales Assistant - Worklog
 
 ## Summary
-Built a complete AI-powered retail sales assistant web application with Next.js 16, featuring lead qualification through conversational AI, product catalog browsing, and lead analytics dashboard.
+Built a complete AI-powered retail sales assistant web application with Next.js 16, featuring lead qualification through conversational AI, product catalog browsing, and lead analytics dashboard. Migrated from Prisma/SQLite to Supabase/PostgreSQL.
 
-## Files Created/Modified
+---
 
-### Database
-- `prisma/schema.prisma` — Updated with Lead, Product, Conversation models
-- `db/custom.db` — SQLite database with seeded data
+## Session 2: Supabase Migration
 
-### API Routes
-- `src/app/api/seed/route.ts` — Seeds 16 products across 5 categories and 5 sample leads
-- `src/app/api/chat/route.ts` — AI chat endpoint using z-ai-web-dev-sdk, with lead scoring and product recommendation
-- `src/app/api/leads/route.ts` — Lead CRUD (GET with pagination/filtering, POST)
-- `src/app/api/leads/[id]/route.ts` — Individual lead details with conversation history
-- `src/app/api/products/route.ts` — Product listing with category filtering and search
+### Task: Connect system to Supabase cloud database
 
-### Components
-- `src/components/ChatInterface.tsx` — Full chat UI with typing indicator, quick suggestions, auto-scroll
-- `src/components/MessageBubble.tsx` — Message display with user/assistant styles and product cards
-- `src/components/ProductCard.tsx` — Product display with category-colored icons, star ratings, featured badges
-- `src/components/LeadSidebar.tsx` — Real-time lead profile showing score, status, contact info, interests
-- `src/components/Dashboard.tsx` — Analytics dashboard with stats cards, score distribution, leads table, detail dialog
-- `src/components/ProductCatalog.tsx` — Product grid/list with category tabs, search, view toggle
+#### Changes Made:
 
-### Pages & Styling
-- `src/app/page.tsx` — Main SPA with tab navigation (Chat, Dashboard, Products), auto-seeds on mount
-- `src/app/layout.tsx` — Updated metadata for RetailAI
-- `src/app/globals.css` — Emerald/teal color theme, custom scrollbar, chat animations
+**1. Installed Supabase Packages**
+- `@supabase/supabase-js` - Supabase JavaScript client
+- `@supabase/ssr` - Server-side rendering support for Supabase
 
-## Key Features
-1. **AI Chat**: "Alex" persona acts as a retail sales expert, qualifies leads naturally, recommends products
-2. **Lead Scoring**: Dynamic 0-100 scoring based on information completeness (name, email, company, budget, etc.)
-3. **Product Catalog**: 16 products across Electronics, Fashion, Home & Kitchen, Sports, Beauty
-4. **Dashboard**: Stats overview, lead score distribution visualization, filterable leads table
-5. **Responsive Design**: Mobile-first with proper breakpoints, touch-friendly elements
+**2. Created Supabase Client Files**
+- `src/lib/supabase.ts` — Server-side client for API routes
+- `src/utils/supabase/server.ts` — Server client with cookies (for SSR)
+- `src/utils/supabase/client.ts` — Browser client for client components
+- `src/utils/supabase/middleware.ts` — Middleware Supabase client
+- `src/middleware.ts` — Next.js middleware for session management
 
-## Technical Notes
-- z-ai-web-dev-sdk used only in backend (chat API route)
-- Prisma with SQLite for data persistence
-- Lead status auto-updates: new → qualified → hot → converted based on score
-- Metadata JSON block in AI responses for structured data extraction
-- All lint checks pass with zero errors
+**3. Environment Variables**
+- `NEXT_PUBLIC_SUPABASE_URL=https://gvddfdqtkssgyipeqtgg.supabase.co`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...`
+
+**4. SQL Schema**
+- `supabase-schema.sql` — Complete PostgreSQL migration with 5 tables, indexes, triggers, RLS policies
+
+**5. Rewrote All 9 API Routes (Prisma → Supabase)**
+- `src/app/api/chat/route.ts` — AI chat with Supabase queries + camelCase mapping
+- `src/app/api/leads/route.ts` — Lead listing with stats
+- `src/app/api/leads/[id]/route.ts` — Lead detail + conversations
+- `src/app/api/products/route.ts` — Product CRUD with search/filter
+- `src/app/api/products/[id]/route.ts` — Single product GET/PUT/DELETE
+- `src/app/api/seed/route.ts` — Seed 16 products + 5 leads + conversations
+- `src/app/api/whatsapp/webhook/route.ts` — WhatsApp webhook handler
+- `src/app/api/whatsapp/settings/route.ts` — WhatsApp settings CRUD
+- `src/app/api/whatsapp/messages/route.ts` — WhatsApp message history + stats
+
+**6. Updated Main Page**
+- `src/app/page.tsx` — Added database setup screen with inline SQL + copy button
+- Auto-detects if tables exist, shows setup guide if not
+- Auto-seeds data on first load after tables are created
+
+**7. Database Tables (Supabase PostgreSQL)**
+- `leads` — Customer leads with scoring
+- `products` — Product catalog
+- `conversations` — Chat history
+- `whatsapp_settings` — Integration settings
+- `whatsapp_messages` — WhatsApp message log
+
+**8. Key Technical Decisions**
+- Snake_case in DB, camelCase in API responses (via mapper functions)
+- RLS enabled with anon full access policies
+- Auto-updated `updated_at` triggers
+- IF NOT EXISTS guards for idempotent SQL
+
+**9. Build Status**: ✅ Successful (0 errors)
+
+---

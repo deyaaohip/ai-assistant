@@ -1,5 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { supabase } from '@/lib/supabase';
+
+function mapProduct(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    price: row.price,
+    category: row.category,
+    imageUrl: row.image_url,
+    tags: row.tags,
+    rating: row.rating,
+    inStock: row.in_stock,
+    featured: row.featured,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 // GET - List products with filters
 export async function GET(request: NextRequest) {
@@ -9,28 +26,25 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get('search');
     const featured = searchParams.get('featured');
 
-    const where: Record<string, unknown> = {};
+    let query = supabase
+      .from('products')
+      .select('*')
+      .order('created_at', { ascending: false });
 
     if (category && category !== 'All') {
-      where.category = category;
+      query = query.eq('category', category);
     }
     if (featured === 'true') {
-      where.featured = true;
+      query = query.eq('featured', true);
     }
     if (search) {
-      where.OR = [
-        { name: { contains: search } },
-        { description: { contains: search } },
-        { category: { contains: search } },
-      ];
+      query = query.or(`name.ilike.%${search}%,description.ilike.%${search}%,category.ilike.%${search}%`);
     }
 
-    const products = await db.product.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-    });
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
 
-    return NextResponse.json({ products });
+    return NextResponse.json({ products: (data || []).map(mapProduct) });
   } catch (error) {
     console.error('Products fetch error:', error);
     return NextResponse.json(
@@ -53,20 +67,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const product = await db.product.create({
-      data: {
+    const { data, error } = await supabase
+      .from('products')
+      .insert({
         name: name.trim(),
         description: description.trim(),
         price: parseFloat(price),
         category: category.trim(),
         tags: tags ? JSON.stringify(tags) : null,
         rating: parseFloat(rating) || 0,
-        inStock: inStock !== false,
+        in_stock: inStock !== false,
         featured: featured === true,
-      },
-    });
+      })
+      .select()
+      .single();
 
-    return NextResponse.json({ product }, { status: 201 });
+    if (error) throw new Error(error.message);
+
+    return NextResponse.json({ product: mapProduct(data) }, { status: 201 });
   } catch (error) {
     console.error('Product creation error:', error);
     return NextResponse.json(

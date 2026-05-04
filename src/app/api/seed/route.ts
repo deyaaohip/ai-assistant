@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { supabase } from '@/lib/supabase';
 
 const PRODUCTS = [
   // Electronics
@@ -10,7 +10,7 @@ const PRODUCTS = [
     category: 'Electronics',
     tags: JSON.stringify(['audio', 'wireless', 'premium']),
     rating: 4.7,
-    inStock: true,
+    in_stock: true,
     featured: true,
   },
   {
@@ -20,7 +20,7 @@ const PRODUCTS = [
     category: 'Electronics',
     tags: JSON.stringify(['wearable', 'fitness', 'smart']),
     rating: 4.5,
-    inStock: true,
+    in_stock: true,
     featured: true,
   },
   {
@@ -30,7 +30,7 @@ const PRODUCTS = [
     category: 'Electronics',
     tags: JSON.stringify(['audio', 'portable', 'waterproof']),
     rating: 4.3,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   {
@@ -40,7 +40,7 @@ const PRODUCTS = [
     category: 'Electronics',
     tags: JSON.stringify(['accessory', 'ergonomic', 'stand']),
     rating: 4.2,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   // Fashion
@@ -51,7 +51,7 @@ const PRODUCTS = [
     category: 'Fashion',
     tags: JSON.stringify(['leather', 'accessory', 'premium']),
     rating: 4.6,
-    inStock: true,
+    in_stock: true,
     featured: true,
   },
   {
@@ -61,7 +61,7 @@ const PRODUCTS = [
     category: 'Fashion',
     tags: JSON.stringify(['eyewear', 'polarized', 'fashion']),
     rating: 4.4,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   {
@@ -71,7 +71,7 @@ const PRODUCTS = [
     category: 'Fashion',
     tags: JSON.stringify(['clothing', 'organic', 'sustainable']),
     rating: 4.1,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   // Home & Kitchen
@@ -82,7 +82,7 @@ const PRODUCTS = [
     category: 'Home & Kitchen',
     tags: JSON.stringify(['kitchen', 'coffee', 'appliance']),
     rating: 4.5,
-    inStock: true,
+    in_stock: true,
     featured: true,
   },
   {
@@ -92,7 +92,7 @@ const PRODUCTS = [
     category: 'Home & Kitchen',
     tags: JSON.stringify(['lighting', 'office', 'wireless']),
     rating: 4.3,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   {
@@ -102,7 +102,7 @@ const PRODUCTS = [
     category: 'Home & Kitchen',
     tags: JSON.stringify(['home', 'garden', 'decor']),
     rating: 4.0,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   // Sports
@@ -113,7 +113,7 @@ const PRODUCTS = [
     category: 'Sports',
     tags: JSON.stringify(['yoga', 'fitness', 'eco-friendly']),
     rating: 4.4,
-    inStock: true,
+    in_stock: true,
     featured: true,
   },
   {
@@ -123,7 +123,7 @@ const PRODUCTS = [
     category: 'Sports',
     tags: JSON.stringify(['hydration', 'insulated', 'sports']),
     rating: 4.6,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   // Beauty
@@ -134,7 +134,7 @@ const PRODUCTS = [
     category: 'Beauty',
     tags: JSON.stringify(['skincare', 'moisturizer', 'hyaluronic']),
     rating: 4.5,
-    inStock: true,
+    in_stock: true,
     featured: true,
   },
   {
@@ -144,7 +144,7 @@ const PRODUCTS = [
     category: 'Beauty',
     tags: JSON.stringify(['beauty', 'organic', 'lip care']),
     rating: 4.2,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   {
@@ -154,7 +154,7 @@ const PRODUCTS = [
     category: 'Beauty',
     tags: JSON.stringify(['skincare', 'serum', 'vitamin-c']),
     rating: 4.3,
-    inStock: true,
+    in_stock: true,
     featured: false,
   },
   {
@@ -164,7 +164,7 @@ const PRODUCTS = [
     category: 'Beauty',
     tags: JSON.stringify(['beauty', 'tools', 'eco-friendly']),
     rating: 4.1,
-    inStock: false,
+    in_stock: false,
     featured: false,
   },
 ];
@@ -234,45 +234,75 @@ const SAMPLE_LEADS = [
 
 export async function POST(request: NextRequest) {
   try {
-    // Clear existing data
-    await db.conversation.deleteMany();
-    await db.lead.deleteMany();
-    await db.product.deleteMany();
+    // Clear existing data - conversations first due to FK constraints
+    const { error: convDeleteError } = await supabase
+      .from('conversations')
+      .delete()
+      .neq('id', '00000000-0000-0000-0000-000000000000');
+    if (convDeleteError) throw new Error(convDeleteError.message);
+
+    const { error: msgDeleteError } = await supabase
+      .from('whatsapp_messages')
+      .delete()
+      .neq('id', '00000000-0000-0000-0000-000000000000');
+    if (msgDeleteError) throw new Error(msgDeleteError.message);
+
+    const { error: leadDeleteError } = await supabase
+      .from('leads')
+      .delete()
+      .neq('id', '00000000-0000-0000-0000-000000000000');
+    if (leadDeleteError) throw new Error(leadDeleteError.message);
+
+    const { error: prodDeleteError } = await supabase
+      .from('products')
+      .delete()
+      .neq('id', '00000000-0000-0000-0000-000000000000');
+    if (prodDeleteError) throw new Error(prodDeleteError.message);
 
     // Seed products
-    for (const product of PRODUCTS) {
-      await db.product.create({ data: product });
-    }
+    const { error: prodInsertError } = await supabase
+      .from('products')
+      .insert(PRODUCTS);
+    if (prodInsertError) throw new Error(prodInsertError.message);
 
     // Seed leads with sample conversations
     for (const lead of SAMPLE_LEADS) {
-      const createdLead = await db.lead.create({ data: lead });
+      const { data: createdLead, error: leadInsertError } = await supabase
+        .from('leads')
+        .insert(lead)
+        .select()
+        .single();
+      if (leadInsertError) throw new Error(leadInsertError.message);
+
+      const leadId = createdLead.id;
+      const firstName = (createdLead.name as string).split(' ')[0];
 
       // Add some sample conversations for each lead
       const sampleConversations = [
         {
-          leadId: createdLead.id,
+          lead_id: leadId,
           role: 'assistant',
-          content: `Hi ${createdLead.name.split(' ')[0]}! 👋 Welcome to RetailAI. I'm Alex, your personal shopping assistant. How can I help you today?`,
-          createdAt: new Date(Date.now() - 3600000),
+          content: `Hi ${firstName}! 👋 Welcome to RetailAI. I'm Alex, your personal shopping assistant. How can I help you today?`,
+          created_at: new Date(Date.now() - 3600000).toISOString(),
         },
         {
-          leadId: createdLead.id,
+          lead_id: leadId,
           role: 'user',
           content: 'I\'m looking for some recommendations.',
-          createdAt: new Date(Date.now() - 3500000),
+          created_at: new Date(Date.now() - 3500000).toISOString(),
         },
         {
-          leadId: createdLead.id,
+          lead_id: leadId,
           role: 'assistant',
           content: `I'd love to help you find the perfect items! Could you tell me a bit about what you're looking for? What categories interest you, and do you have a budget range in mind?`,
-          createdAt: new Date(Date.now() - 3400000),
+          created_at: new Date(Date.now() - 3400000).toISOString(),
         },
       ];
 
-      for (const conv of sampleConversations) {
-        await db.conversation.create({ data: conv });
-      }
+      const { error: convInsertError } = await supabase
+        .from('conversations')
+        .insert(sampleConversations);
+      if (convInsertError) throw new Error(convInsertError.message);
     }
 
     return NextResponse.json({
