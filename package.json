@@ -7,10 +7,10 @@
     "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
-    "db:push": "prisma db push",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:reset": "prisma migrate reset"
+    "db:push": "echo 'Database is managed by Supabase. Run SQL in Supabase Dashboard.'",
+    "db:generate": "echo 'Using Supabase JS client - no Prisma generate needed.'",
+    "db:migrate": "echo 'Using Supabase - run migrations in SQL Editor.'",
+    "db:reset": "echo 'Using Supabase - reset tables in SQL Editor.'"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
